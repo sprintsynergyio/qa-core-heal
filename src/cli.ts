@@ -254,7 +254,7 @@ ${frameworkHelpLine()}
       --settle-ms <ms>           cap on the mutation-quiet settle before candidate collection (default 2000)
       --max-heals <n>            refuse any heal beyond the first n
       --verify / --no-verify     re-run previously failing tests after applying (default on)
-      --no-trace                 skip Playwright tracing; failure URLs come from route inference
+      --no-trace                 skip Playwright tracing; failure URLs come from route inference, and recorded actions are not replayed
       --test <title>             run and heal exactly one test of the spec file (a title, or "Describe › title")
       --findings <file>          read a qa-core heal findings file (contract version 1) instead of a spec path
       --results <file>           where --findings writes the heal results file (required with --findings)
@@ -677,6 +677,7 @@ async function main(): Promise<void> {
       console.log(`  Playwright: ${caps.playwrightVersion ?? 'not found'}`);
       console.log('  spec mode Playwright config: --playwright-config');
       console.log('  run timeout: --run-timeout');
+      console.log('  state replay: recorded actions before the failing locator');
       console.log(`  frameworks: ${caps.features.frameworks.join(', ')}`);
     }
     return;
@@ -1279,6 +1280,7 @@ async function runFirstFlow(ctx: RunFirstCtx): Promise<void> {
     const c = activeAdapter().classifyFailure(t.errorText);
     if (c.kind === 'locator' && c.selector) {
       const url = !cli.noTrace ? activeAdapter().pageSource({ tracePath: t.tracePath, capturePath: t.capturePath }) : null;
+      const statePlan = !cli.noTrace && t.tracePath ? activeAdapter().statePlan?.(t.tracePath) ?? undefined : undefined;
       targets.push({
         selector: c.selector,
         url: url ?? undefined,
@@ -1287,6 +1289,7 @@ async function runFirstFlow(ctx: RunFirstCtx): Promise<void> {
         strict: c.strict,
         chained: c.chained,
         testSpan: spanOf(t),
+        statePlan,
       });
       locatorTests.push(t);
       say(`  → ${t.title} — locator failure: ${c.selector}${url ? `  (page: ${url})` : ''}`);

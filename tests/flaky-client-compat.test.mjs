@@ -63,6 +63,7 @@ test('flaky client shapes match 0.4.2, and capabilities keeps the keys flaky rea
         assert.equal(caps.frameworkVersions['playwright-js'], caps.playwrightVersion);
         const oldCaps = JSON.parse(oldRun.stdout);
         delete caps.features.frameworks;
+        delete caps.features.stateReplay;
         delete caps.frameworkVersions;
         assert.equal(scrub(JSON.stringify(caps)), scrub(JSON.stringify(oldCaps)));
       } else {

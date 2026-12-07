@@ -9,6 +9,8 @@
  * when the re-run fails.
  */
 
+import type { StatePlan } from '../state-plan.js';
+
 export type FrameworkId =
   | 'playwright-js'
   | 'cypress-js'
@@ -351,6 +353,11 @@ export interface FrameworkAdapter {
   confirmSameElement(locator: unknown, token: string): Promise<{ confirmed: boolean; unstableMatch: boolean; got?: string }>;
   /** The page URL at failure time. Playwright reads it from the trace. */
   pageSource(input: PageSourceInput): string | null;
+  /**
+   * Actions recorded before the failing locator, from a Playwright trace.
+   * Null when the trace cannot be read. Other adapters leave this unset.
+   */
+  statePlan?(tracePath: string): StatePlan | null;
   /** Base URL and storage state for the probe. */
   resolveProbeBase(input: ProbeBaseInput): Promise<ProbeBase>;
   /** Rebuild a parsed call as a probe locator. The core reads the element from it. */

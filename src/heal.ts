@@ -15,6 +15,8 @@ import { kindsFromTokens, kindsFromTrailingApi, kindOfElement, kindConflict, typ
 import { matchFuzzy, isGeneratedIdentifier, type FuzzyCandidate } from './fuzzy.js';
 import { loadAuthSetup, withTimeout } from './auth-setup.js';
 import { displayMessage, displayPath } from './display-path.js';
+import type { StatePlan } from './state-plan.js';
+import { replayRecordedSteps } from './state-replay.js';
 
 /**
  * Standalone selector healing for an existing Playwright spec.
@@ -140,6 +142,12 @@ export interface HealTarget {
    * wrong thing and report a false intact.
    */
   chained?: boolean;
+  /**
+   * Recorded actions from the failure trace. Replayed only when a fresh
+   * load of the failure page does not contain the element. A blocked plan
+   * is a refusal, not a guess.
+   */
+  statePlan?: StatePlan;
 }
 
 /** Why an unmatched target could not be matched, for honest reporting. */
@@ -1614,10 +1622,13 @@ export async function heal(opts: HealOptions): Promise<HealResult> {
         || /\.(?:locator|getBy[A-Za-z]+)\(\s*`[^`]*\$\{/.test(f.src)));
     return buildsDynamically ? 'dynamic' : 'unknown';
   };
-  const selected: Array<{ call: LocatorCall; routes: string[]; noRoute?: boolean; strict?: boolean }> = [];
+  const selected: Array<{ call: LocatorCall; routes: string[]; noRoute?: boolean; strict?: boolean; statePlan?: StatePlan }> = [];
   // Failing-test body span per matched call, for occurrence expansion at
   // heal-emission time (only run-first targets carry spans).
   const scopeByCall = new Map<LocatorCall, { file: string; startLine: number; endLine: number }>();
+  // One replay plan per locator. Two failing tests that recorded different
+  // actions do not get a merged guess.
+  const replayByCall = new Map<LocatorCall, StatePlan>();
   if (opts.targets) {
     const sigOfCall = new Map<LocatorCall, string>();
     for (const c of calls) sigOfCall.set(c, activeAdapter().locatorSignature(c));
@@ -1702,6 +1713,16 @@ export async function heal(opts: HealOptions): Promise<HealResult> {
           && path.resolve(call.file) === path.resolve(target.testSpan.file)) {
           scopeByCall.set(call, target.testSpan);
         }
+        if (target.statePlan) {
+          const prev = replayByCall.get(call);
+          if (!prev) replayByCall.set(call, target.statePlan);
+          else if (prev.blocked !== target.statePlan.blocked || JSON.stringify(prev.steps) !== JSON.stringify(target.statePlan.steps)) {
+            replayByCall.set(call, {
+              steps: [],
+              blocked: 'failing tests record different actions before this locator; refusing to guess which state to reproduce',
+            });
+          }
+        }
       }
     }
     for (const call of calls) {
@@ -1710,7 +1731,7 @@ export async function heal(opts: HealOptions): Promise<HealResult> {
       const strict = strictCalls.has(call);
       if (urls.size > 0) {
         // 1. The trace told us the page the test was on when it failed.
-        selected.push({ call, routes: [...urls], strict });
+        selected.push({ call, routes: [...urls], strict, statePlan: replayByCall.get(call) });
       } else if (hasExplicitRoute(plan, call.file, call.line) || opts.baseUrl) {
         // 2. No trace: a statically inferred route (or a base URL the user
         //    gave EXPLICITLY) is a legitimate place to probe.
@@ -2393,6 +2414,11 @@ export async function heal(opts: HealOptions): Promise<HealResult> {
       routes: s.routes,
       noRoute: s.noRoute === true,
       strict: s.strict === true,
+      statePlan: s.statePlan,
+      /** Why recorded actions were not replayed. The fresh-page outcome stays. */
+      replayFailure: undefined as string | undefined,
+      /** True when the steps finished on the failure page and the probe ran again. */
+      replayed: false,
       outcomes: new Map<string, RouteOutcome>(),
     }));
     const routeOrder: string[] = [];
@@ -2492,6 +2518,54 @@ export async function heal(opts: HealOptions): Promise<HealResult> {
         t.outcomes.set(route, await probeCall(t.call, t.strict));
         if (opts.verbose) {
           console.error(`[verbose] probe ${t.call.raw} @ ${routeLabel(route)} → ${t.outcomes.get(route)!.kind}`);
+        }
+      }
+    }
+
+    // A fresh load does not show a toast, modal, or menu the test opened.
+    // Replay the trace's own actions on that page, then probe again. A
+    // blocked plan, a step that does not complete, or a replay that leaves
+    // the page is a refusal: the fresh-page outcome is kept, and nothing
+    // is read from a partial page.
+    const shortReplayError = (e: unknown): string => {
+      const msg = e instanceof Error ? e.message : String(e);
+      const line = msg.split('\n')[0]!.replace(/\s+/g, ' ').trim();
+      return line.length > 140 ? `${line.slice(0, 137)}...` : line;
+    };
+    for (const t of tasks) {
+      const plan = t.statePlan;
+      if (!plan) continue;
+      const missing = t.routes.filter((route) => t.outcomes.get(route)?.kind === 'unresolved');
+      if (missing.length === 0) continue;
+      if (plan.blocked) {
+        t.replayFailure = plan.blocked;
+        continue;
+      }
+      if (plan.steps.length === 0) continue;
+      for (const route of missing) {
+        try {
+          await page.goto(route, { waitUntil: 'load' });
+          await page.waitForLoadState('networkidle').catch(() => undefined);
+          if (pageSpot(page.url()) !== pageSpot(route)) {
+            t.replayFailure = 'the failure page redirected before the recorded actions could be replayed; refusing to guess';
+            break;
+          }
+          console.error(`replaying ${plan.steps.length} recorded action(s) before probing ${t.call.raw}`);
+          await replayRecordedSteps(page, plan.steps);
+          await page.waitForLoadState('networkidle').catch(() => undefined);
+          if (pageSpot(page.url()) !== pageSpot(route)) {
+            t.replayFailure = 'replaying the recorded actions left the failure page; refusing to probe a different page';
+            break;
+          }
+          t.outcomes.set(route, await probeCall(t.call, t.strict));
+          t.replayed = true;
+          if (opts.verbose) {
+            console.error(`[verbose] replay probe ${t.call.raw} @ ${routeLabel(route)} → ${t.outcomes.get(route)!.kind}`);
+          }
+        } catch (e) {
+          t.replayFailure = `a recorded action did not complete (${shortReplayError(e)}); refusing to guess from a partial page`;
+          t.replayed = false;
+          break;
         }
       }
     }
@@ -2639,7 +2713,14 @@ export async function heal(opts: HealOptions): Promise<HealResult> {
           t.strict
             ? `${reason.replace(/\.$/, '')}; note: the test failed with a strict mode violation (the locator matched several elements while the test ran), but a fresh page load does not show them. Check the locator in the state the test reaches, and scope it to its row or container`
             : reason;
-        refuse(call, withStrictNote(withIframeNote(withClosedNote(gated
+        if (t.replayFailure) {
+          refuse(call, withStrictNote(withIframeNote(withClosedNote(
+            `not found on ${where}: ${t.replayFailure}`,
+          ))), false);
+          continue;
+        }
+        const replayedNote = t.replayed ? ' Recorded actions were replayed and the element was still absent.' : '';
+        const baseReason = gated
           ? `not found on ${where}: role '${gated.role}' elements exist only while ${gated.widget} is open; a fresh page load cannot show them. Static probing cannot verify this locator - check the ${gated.role} name manually or re-record it.${closest ? ` Closest candidates below the confidence threshold: ${closest}` : ''}`
           : closest
           ? `not found on ${where}: closest candidates below the confidence threshold: ${closest}${closestTeach ? `; ${closestTeach}` : ''}`
@@ -2649,7 +2730,8 @@ export async function heal(opts: HealOptions): Promise<HealResult> {
             ? withCompoundHint(call, `not found on ${where}: element may be state-dependent (selector token "${hint}" suggests it appears only after user actions); static healing cannot verify it`)
             : dashHint
               ? `not found on ${where}: ${dashHint}`
-              : withCompoundHint(call, `not found on ${where}: no matching or similar element on the probed page. The element may have been removed, renamed beyond recognition, or may only appear after user actions.`)))), false);
+              : withCompoundHint(call, `not found on ${where}: no matching or similar element on the probed page. The element may have been removed, renamed beyond recognition, or may only appear after user actions.`);
+        refuse(call, withStrictNote(withIframeNote(withClosedNote(baseReason + replayedNote))), false);
         continue;
       }
       // A shared page object probed on several routes must resolve to the

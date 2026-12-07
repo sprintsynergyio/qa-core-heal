@@ -132,7 +132,7 @@ The page each test was on when it failed comes from the Playwright trace, so a l
 
 ### Healing
 
-- **Run-first by default:** the spec runs with Playwright first, and only tests that failed for locator reasons are healed, on the page they failed on (taken from the Playwright trace). `--scan` is the static alternative.
+- **Run-first by default:** the spec runs with Playwright first, and only tests that failed for locator reasons are healed, on the page they failed on (taken from the Playwright trace). When the element appears only after a click, fill, or other recorded action, those actions are replayed before the repair is checked. `--scan` is the static alternative and does not replay them.
 - **The heal ladder:** role with accessible name, label, placeholder, text, alt, title, testid, then CSS/XPath, with a fuzzy stage for typo'd identifiers.
 - **Guards:** the kind guard, ambiguity refusal, same-element confirmation across fresh reads, and refusal of deleted positional disambiguators. See [How It Decides](#how-it-decides).
 - **Open shadow roots** are searched like light DOM.
@@ -160,7 +160,7 @@ The page each test was on when it failed comes from the Playwright trace, so a l
         │
   1. Run        the spec runs with Playwright; passing suites stop here ("Nothing to heal")
   2. Classify   each failure: locator problem (from the error evidence) or not; non-locator failures are never healed
-  3. Probe      each failing locator is re-resolved on the page it failed on, through the heal ladder and guards
+  3. Probe      each failing locator is re-resolved on the page it failed on. When it is absent on a fresh load, recorded trace actions are replayed first. The heal ladder and guards then run on that page
   4. Propose    a diff per heal; ambiguous or unsafe cases are refused with a reason
   5. Apply      after your y (or --yes); --dry-run never writes
   6. Re-run     only the previously failing tests; a heal whose re-run fails is reverted
@@ -248,7 +248,7 @@ re-resolved element differs: expected an element matching "search panel 42"
 | `--auth-setup-timeout <seconds>` | login timeout, default 60 |
 | `--settle-ms <ms>` | cap on the mutation-quiet settle before candidate collection (default 2000) |
 | `--audit-log <path>` | append applied heals to this JSONL file |
-| `--no-trace` | skip tracing (custom browser setups); failure URLs come from route inference |
+| `--no-trace` | skip tracing (custom browser setups); failure URLs come from route inference, and recorded actions are not replayed |
 | `--verify` / `--no-verify` | re-run previously failing tests after applying (default on); `--no-verify` skips the re-run |
 | `--max-heals <n>` | cap heals per run |
 | `--no-color` | disable ANSI colors; the `NO_COLOR` env var is honored automatically |
@@ -392,12 +392,12 @@ It prints one JSON object. `contracts.findings` and `contracts.results` are arra
   "tool": { "name": "qa-core-heal", "version": "0.7.2" },
   "contracts": { "findings": [1], "results": [1] },
   "playwrightVersion": "1.60.0",
-  "features": { "findings": true, "targetedRun": true, "ruleSuggestions": false, "ai": false, "playwrightConfig": true, "runTimeout": true, "frameworks": ["playwright-js", "cypress-js", "selenium-js"] },
+  "features": { "findings": true, "targetedRun": true, "ruleSuggestions": false, "ai": false, "playwrightConfig": true, "runTimeout": true, "frameworks": ["playwright-js", "cypress-js", "selenium-js"], "stateReplay": true },
   "frameworkVersions": { "playwright-js": "1.60.0", "cypress-js": null, "selenium-js": null }
 }
 ```
 
-`playwrightVersion` is the version found for the current folder, or `null` when none is found. `features.frameworks` lists the adapters this build can run. `frameworkVersions` repeats `playwrightVersion` under `playwright-js`. `features.runTimeout` is true when this build accepts `--run-timeout`. Without `--json` the same facts print as plain text, with one extra line for the frameworks. The word `capabilities` is read as the subcommand only when it is the only argument (with or without `--json`). A spec file or folder with that name is still reachable as `./capabilities`.
+`playwrightVersion` is the version found for the current folder, or `null` when none is found. `features.frameworks` lists the adapters this build can run. `frameworkVersions` repeats `playwrightVersion` under `playwright-js`. `features.runTimeout` is true when this build accepts `--run-timeout`. `features.stateReplay` is true when a missing element is probed again after the trace's recorded actions are replayed. Without `--json` the same facts print as plain text, with one extra line for the frameworks. The word `capabilities` is read as the subcommand only when it is the only argument (with or without `--json`). A spec file or folder with that name is still reachable as `./capabilities`.
 
 `--run-timeout` is one budget for the whole command. Listing the test, the first run, every scratch run, and the re-run after `--apply` all share it. When the time is used up, the current run is stopped. In `--test` mode the run fails with "The test run timed out", or, when the budget runs out during the re-run, the heal is reverted and the message says the run timeout was reached during the re-run. In findings mode a run that already started is refused with "The test run timed out before it finished." A later finding that never started is refused with "The run timeout was used up before this finding started. No test was run." Both refusals use the code `timeout`. In findings mode the default is 10 minutes for the whole command, not for each finding. A long findings file can refuse the later findings. Raise the limit with `--run-timeout`. In 0.4.1 the default was 10 minutes for each Playwright run.
 
@@ -437,7 +437,7 @@ Zero config is the default. An optional `qa-core.config.json` in your repo root 
 
 Honesty about scope, so you are never surprised:
 
-1. **State-dependent elements cannot be healed by `--scan`.** The static probe sees the page as it loads; an element that exists only after user actions looks broken even when its locator is correct. Heal says so: `element may be state-dependent (selector token "result" suggests it appears only after user actions); static healing cannot verify it` when the selector carries evidence (toast, modal, alert, result), and the hedged `no matching or similar element on the probed page...` when it does not. State-gated ROLES (`option`, `menuitem`, `dialog`, `tooltip`, …) get the precise version: `role 'option' elements exist only while a dropdown/listbox is open; a fresh page load cannot show them. Static probing cannot verify this locator - check the option name manually or re-record it`. It is never a heal, since anything found instead would be the wrong element, though scored near-misses stay appended as evidence. The run-first default closes most of the URL side of this gap: it probes the page the test actually failed on.
+1. **State-dependent elements are healed from the recorded actions, or refused.** `--scan` still sees the page as it loads. A toast, modal, or menu that is not in the DOM yet looks missing, and `--scan` refuses it: `element may be state-dependent (selector token "result" suggests it appears only after user actions); static healing cannot verify it` when the selector carries that evidence, and the hedged `no matching or similar element on the probed page...` when it does not. Run-first mode probes the failure URL from the Playwright trace, and when the element is still absent it replays the actions the trace recorded on that same page before the failing locator (clicks, fills, checks, key presses, and the other literal actions). The replay is those steps, in order, on a fresh load. The usual rules then apply: one matching element, the kind guard, same-element confirmation, and a passing re-run. Heal does not invent a step. A `page.evaluate`, a file chooser, a drag, an action inside a frame, an unknown call, a step that does not complete, or a replay that leaves the page is a refusal (`refusing to guess`), and nothing is read from a partial page. Two matches after a successful replay are refused as ambiguous. A strict-mode failure whose extra matches appear only after the recorded clicks is reproduced the same way, and the refusal names those elements instead of picking a position. The fresh-page strict note remains when the trace has no action to replay. A state-gated role the test never opened (`option`, `menuitem`, `dialog`, `tooltip`, …) still has no recorded action to replay, so the refusal stays: `role 'option' elements exist only while a dropdown/listbox is open; a fresh page load cannot show them. Static probing cannot verify this locator - check the option name manually or re-record it`.
 2. **Dynamic locators cannot be matched to source.** A selector built at runtime (`page.locator(sel)`, template literals) has no literal call to rewrite. Run mode says so explicitly: `1 failing locator could not be matched to source: <selector> (from <test title>). This is a bug worth reporting.` It also exits non-zero rather than pretending there was nothing to heal.
 3. **Healed locators can rot as the UI evolves.** A heal is correct against today's page; next month's redesign can invalidate it like any hand-written locator. This is why the run-first default re-verifies on every run instead of trusting yesterday's heal.
 4. It cannot see silent positional drift: if a list reorders, `li:nth-child(2)` still resolves, to a different row, and is reported intact. Heal fixes broken locators; it does not audit passing ones.
@@ -447,12 +447,12 @@ Honesty about scope, so you are never surprised:
 
 ## The Numbers
 
-Measured on 16 public eval suites in this repo (168 locators, 104 deliberately broken, one suite probing a live public site, one exercising the run-first default end to end across 32 scenarios), Playwright 1.60:
+Measured on 16 public eval suites in this repo (171 locators, 107 deliberately broken, one suite probing a live public site, one exercising the run-first default end to end across 35 scenarios), Playwright 1.60:
 
 | Measure | Result |
 | --- | --- |
-| Healable breaks fixed and verified by a passing re-run | 72 / 72 |
-| Unhealable breaks correctly refused instead of guessed | 32 / 32 |
+| Healable breaks fixed and verified by a passing re-run | 73 / 73 |
+| Unhealable breaks correctly refused instead of guessed | 34 / 34 |
 | Intact locators kept untouched | 10 / 10 |
 | Valid locators wrongly touched | 0 |
 | Wrong heals (locator rewritten to the wrong element) | 0 |

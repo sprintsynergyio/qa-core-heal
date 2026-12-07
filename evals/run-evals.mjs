@@ -224,6 +224,7 @@ async function runScenarioSuite(suite) {
   const notes = [];
   const perLocator = [];
   let correctHeals = 0;
+  let correctRefusals = 0;
   let wrongHeals = 0;
   let misses = 0;
   let scenariosPassed = 0;
@@ -965,21 +966,83 @@ async function runScenarioSuite(suite) {
       restoreSources(snap);
       cleanArtifacts(suiteDir);
     }
+
+    // 33. A toast that is inserted only after a click. --scan refuses it.
+    //     Run-first replays the recorded click, heals the typo, and the
+    //     re-run passes.
+    {
+      const scan = runCli(suiteDir, ['tests/toast-typo.spec.ts', '--scan', '--dry-run', '--json']);
+      let scanOk = false;
+      try {
+        const dry = JSON.parse(scan.stdout);
+        const toast = dry.locators.find((l) => l.old.includes('#toast-savd'));
+        const opener = dry.locators.find((l) => l.old.includes('Show notice'));
+        scanOk = toast?.status === 'refused'
+          && toast.reason.includes('state-dependent')
+          && opener?.status === 'intact';
+      } catch { /* scanOk stays false */ }
+      const r = runCli(suiteDir, ['tests/toast-typo.spec.ts', '-y']);
+      const src = fs.readFileSync(path.join(suiteDir, 'tests/toast-typo.spec.ts'), 'utf8');
+      const healed = emitted(src, "page.locator('#toast-saved')") || emitted(src, 'page.locator("#toast-saved")');
+      const green = healed && playwrightFilePasses(suiteDir, 'tests/toast-typo.spec.ts');
+      if (healed && green) correctHeals++;
+      else if (healed) wrongHeals++;
+      else misses++;
+      scenario('toast typo: scan refuses, run mode replays the click and heals',
+        scanOk && r.status === 0 && r.stderr.includes('replaying 1 recorded action')
+          && r.stdout.includes('✓ re-run passed') && healed && green,
+        `scan ${scanOk}, exit ${r.status}, healed ${healed}, green ${green}`);
+      restoreSources(snap);
+      cleanArtifacts(suiteDir);
+    }
+
+    // 34. Replay reaches two equally close ids. That is a refusal, not a pick.
+    {
+      const r = runCli(suiteDir, ['tests/toast-ambiguous.spec.ts', '-y']);
+      const unchanged = sourcesUnchanged();
+      const msgOk = r.stdout.includes('ambiguous on route') && r.stdout.includes('refusing to guess');
+      if (unchanged && msgOk) correctRefusals++;
+      else if (!unchanged) wrongHeals++;
+      else misses++;
+      scenario('two toasts after replay: ambiguous refusal, source unchanged',
+        r.status === 0 && r.stderr.includes('replaying 1 recorded action')
+          && msgOk && unchanged && !r.stdout.includes('✓ healed'),
+        `exit ${r.status}, msgOk ${msgOk}, unchanged ${unchanged}`);
+      restoreSources(snap);
+      cleanArtifacts(suiteDir);
+    }
+
+    // 35. The toast is created by page.evaluate. That call is not replayed,
+    //     and the closed page is not used as a guess.
+    {
+      const r = runCli(suiteDir, ['tests/toast-evaluate.spec.ts', '-y']);
+      const unchanged = sourcesUnchanged();
+      const msgOk = r.stdout.includes('cannot replay Frame.evaluateExpression')
+        && r.stdout.includes('refusing to guess');
+      if (unchanged && msgOk) correctRefusals++;
+      else if (!unchanged) wrongHeals++;
+      else misses++;
+      scenario('evaluate-opened toast: replay refused, source unchanged',
+        r.status === 0 && msgOk && unchanged && !r.stdout.includes('✓ healed'),
+        `exit ${r.status}, msgOk ${msgOk}, unchanged ${unchanged}`);
+      restoreSources(snap);
+      cleanArtifacts(suiteDir);
+    }
   } finally {
     server.kill();
     restoreSources(snap);
     cleanArtifacts(suiteDir);
   }
 
-  const SCENARIOS = 32;
+  const SCENARIOS = 35;
   return {
     suite: suite.name,
-    locators: 17,
-    broken: 17,
-    healedExpected: 17,
+    locators: 20,
+    broken: 20,
+    healedExpected: 18,
     intactExpected: 0,
     correctHeals,
-    correctRefusals: 0,
+    correctRefusals,
     correctIntact: 0,
     wrongHeals,
     misses,

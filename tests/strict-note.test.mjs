@@ -7,11 +7,11 @@ import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 /**
- * 0.3.5: a strict mode violation that a fresh page load cannot reproduce
- * (the extra matches are created by the test's own clicks) used to be
- * refused with a reason that only said "not found ... may have been
- * removed". The refusal is still correct (nothing is healed), but the
- * reason must now name the strict mode violation.
+ * A strict mode violation whose extra matches are created by the test's
+ * own clicks is reproduced from the trace, then refused. The page shows
+ * several elements and a position would be a guess, so the reason names
+ * them and nothing is healed. A failure with no recorded action before it
+ * stays a plain not-found, with no strict note.
  */
 
 const repoRoot = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
@@ -30,7 +30,7 @@ const PAGE = `<html><body>
 </script>
 </body></html>`;
 
-test('a strict violation the fresh page cannot reproduce is named in the refusal reason', async () => {
+test('a strict violation reproduced by recorded clicks is refused with the candidates named', async () => {
   const server = await new Promise((resolve) => {
     const s = http.createServer((req, res) => {
       res.writeHead(200, { 'content-type': 'text/html' });
@@ -51,16 +51,20 @@ test('opens the added item', async ({ page }) => {
 });
 `);
   try {
-    const { stdout } = await new Promise((resolve) => {
+    const { stdout, stderr } = await new Promise((resolve) => {
       const child = spawn('node', [cliJs, 'tests/a.spec.ts', '--base-url', base, '--dry-run'], { cwd: dir });
       let out = '';
+      let err = '';
       child.stdout.on('data', (d) => { out += d; });
-      child.on('close', (code) => resolve({ status: code, stdout: out }));
+      child.stderr.on('data', (d) => { err += d; });
+      child.on('close', (code) => resolve({ status: code, stdout: out, stderr: err }));
     });
-    assert.match(stdout, /strict mode violation/, `expected a strict mode note:\n${stdout}`);
-    assert.match(stdout, /matched several elements while the test ran/);
-    assert.match(stdout, /scope it to its row or container/);
-    assert.doesNotMatch(stdout, /Nothing to heal/);
+    assert.match(stderr, /replaying 2 recorded action/, `expected the two clicks to be replayed:\n${stderr}`);
+    assert.match(stdout, /locator matches 2 elements identical by accessible name/, `expected a positional refusal:\n${stdout}`);
+    assert.match(stdout, /cannot be recovered safely/);
+    assert.match(stdout, /candidates: li \/ li/);
+    assert.doesNotMatch(stdout, /healed to/);
+    assert.equal(fs.readFileSync(path.join(dir, 'tests/a.spec.ts'), 'utf8').includes(".locator('.row-item')"), true);
   } finally {
     server.close();
     fs.rmSync(dir, { recursive: true, force: true });
