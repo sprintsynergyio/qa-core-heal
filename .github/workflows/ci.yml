@@ -38,6 +38,34 @@ jobs:
       - name: Test
         run: npm test
 
+  macos:
+    name: macOS Node ${{ matrix.node }}
+    runs-on: macos-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        node: [22, 24]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Install the Chromium browser
+        run: npx playwright install chromium
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Test
+        run: NO_COLOR=1 npm test
+
   cypress:
     name: Cypress Node ${{ matrix.node }}
     runs-on: ubuntu-24.04
