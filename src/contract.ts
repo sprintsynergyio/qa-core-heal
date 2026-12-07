@@ -46,6 +46,11 @@ export interface Capabilities {
     runTimeout: boolean;
     /** Framework ids this build can run. */
     frameworks: string[];
+    /**
+     * True when a fresh load that does not contain the element is probed
+     * again after the trace's recorded actions are replayed.
+     */
+    stateReplay: boolean;
   };
   /** Installed version of each framework this build can run. Null when it is not installed. */
   frameworkVersions: Record<string, string | null>;
@@ -71,6 +76,7 @@ export function buildCapabilities(root: string): Capabilities {
       playwrightConfig,
       runTimeout: true,
       frameworks: enabled.map((adapter) => adapter.id),
+      stateReplay: true,
     },
     frameworkVersions,
   };

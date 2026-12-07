@@ -248,6 +248,15 @@ function readZip(zipPath: string): Map<string, Buffer> {
   return out;
 }
 
+/** The trace zip's entries, or null when the file cannot be read. */
+export function readTraceZip(zipPath: string): Map<string, Buffer> | null {
+  try {
+    return readZip(zipPath);
+  } catch {
+    return null;
+  }
+}
+
 /**
  * The page URL at failure time: the last MAIN-frame snapshot URL recorded
  * in the test's trace (the trace ends where the test failed). Child iframe

@@ -22,12 +22,12 @@ Expected refusals (no identity left to heal from) count as correct behavior.
 | kind-guard | 6 | 4 | 1/1 | 3/3 | 1/1 | 0 | 2/5 passed (3 expected failures) |
 | xpath-identity | 8 | 6 | 3/3 | 3/3 | — | 0 | 3/6 passed (3 expected failures) |
 | decoy-pages | 10 | 5 | 5/5 | 0/0 | — | 0 | 5/5 passed |
-| run-mode | 17 | 17 | 17/17 | 0/0 | — | 0 | 32/32 passed |
+| run-mode | 20 | 20 | 18/18 | 2/2 | — | 0 | 35/35 passed |
 | demowebshop-pom | 11 | 4 | 3/3 | 1/1 | 1/1 | 0 | 7/8 passed (1 expected failure) |
-| **Total** | **168** | **104** | **72/72** | **32/32** | **10/10** | **0** | |
+| **Total** | **171** | **107** | **73/73** | **34/34** | **10/10** | **0** | |
 
 Misses (expected heal, got refusal): 0
-Cascade level agreement (informational): 72/72 correct heals landed on the predicted level.
+Cascade level agreement (informational): 73/73 correct heals landed on the predicted level.
 
 ## Cypress
 

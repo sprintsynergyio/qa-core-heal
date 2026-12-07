@@ -10,6 +10,7 @@ import {
   listTests as listTestsImpl,
 } from './runner.js';
 import { collectTests, parseJsonReport, traceFailureUrl, type TestOutcome } from './report.js';
+import { traceStatePlan } from './trace-actions.js';
 import { findPlaywrightConfig, resolvePlaywrightConfig, supportsTypeStripping, typeStrippingGateMessage } from './config.js';
 import { emitLocatorCall } from './emit.js';
 import type { CascadeLevel } from '../../selectors.js';
@@ -268,6 +269,10 @@ export const playwrightJs: FrameworkAdapter = {
   pageSource(input): string | null {
     if (input.tracePath) return traceFailureUrl(input.tracePath);
     return null;
+  },
+
+  statePlan(tracePath: string) {
+    return traceStatePlan(tracePath);
   },
 
   resolveProbeBase(input) {

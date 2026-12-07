@@ -1337,24 +1337,24 @@
     },
     {
       "suite": "run-mode",
-      "locators": 17,
-      "broken": 17,
-      "healedExpected": 17,
+      "locators": 20,
+      "broken": 20,
+      "healedExpected": 18,
       "intactExpected": 0,
-      "correctHeals": 17,
-      "correctRefusals": 0,
+      "correctHeals": 18,
+      "correctRefusals": 2,
       "correctIntact": 0,
       "wrongHeals": 0,
       "misses": 0,
-      "levelMatches": 17,
-      "healedGot": 17,
-      "brokenRunTotalTests": 32,
-      "finalPassed": 32,
+      "levelMatches": 18,
+      "healedGot": 18,
+      "brokenRunTotalTests": 35,
+      "finalPassed": 35,
       "finalFailed": 0,
       "expectedFailures": 0,
       "finalOk": true,
-      "scenariosPassed": 32,
-      "scenariosTotal": 32,
+      "scenariosPassed": 35,
+      "scenariosTotal": 35,
       "perLocator": [
         {
           "scenario": "passing spec exits 0 with no probing",
@@ -1515,6 +1515,21 @@
           "scenario": "state-gated element: scan refuses, run mode heals on the failure URL",
           "verdict": "pass",
           "detail": "scan refused: true, run exit 0"
+        },
+        {
+          "scenario": "toast typo: scan refuses, run mode replays the click and heals",
+          "verdict": "pass",
+          "detail": "scan true, exit 0, healed true, green true"
+        },
+        {
+          "scenario": "two toasts after replay: ambiguous refusal, source unchanged",
+          "verdict": "pass",
+          "detail": "exit 0, msgOk true, unchanged true"
+        },
+        {
+          "scenario": "evaluate-opened toast: replay refused, source unchanged",
+          "verdict": "pass",
+          "detail": "exit 0, msgOk true, unchanged true"
         }
       ],
       "notes": []
@@ -1599,16 +1614,16 @@
     }
   ],
   "totals": {
-    "locators": 168,
-    "broken": 104,
-    "healedExpected": 72,
+    "locators": 171,
+    "broken": 107,
+    "healedExpected": 73,
     "intactExpected": 10,
-    "correctHeals": 72,
-    "correctRefusals": 32,
+    "correctHeals": 73,
+    "correctRefusals": 34,
     "correctIntact": 10,
     "wrongHeals": 0,
     "misses": 0,
-    "levelMatches": 72
+    "levelMatches": 73
   },
   "cypress": {
     "failures": [],

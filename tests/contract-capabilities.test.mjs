@@ -35,6 +35,7 @@ test('capabilities --json reports the tool version, both contract versions and t
       playwrightConfig: true,
       runTimeout: true,
       frameworks: ['playwright-js', 'cypress-js', 'selenium-js'],
+      stateReplay: true,
     },
     frameworkVersions: {
       'playwright-js': playwrightVersion,
@@ -44,7 +45,7 @@ test('capabilities --json reports the tool version, both contract versions and t
   });
   assert.equal(caps.frameworkVersions['playwright-js'], caps.playwrightVersion);
   assert.deepEqual(Object.keys(caps), ['schema', 'schemaVersion', 'tool', 'contracts', 'playwrightVersion', 'features', 'frameworkVersions']);
-  assert.deepEqual(Object.keys(caps.features), ['findings', 'targetedRun', 'ruleSuggestions', 'ai', 'playwrightConfig', 'runTimeout', 'frameworks']);
+  assert.deepEqual(Object.keys(caps.features), ['findings', 'targetedRun', 'ruleSuggestions', 'ai', 'playwrightConfig', 'runTimeout', 'frameworks', 'stateReplay']);
   assert.equal(r.stdout.trim().split('\n').length > 1, true, 'pretty printed, one object');
 });
 
@@ -56,6 +57,7 @@ test('capabilities prints readable text without --json', async () => {
   assert.match(r.stdout, /results contract versions: 1/);
   assert.match(r.stdout, /spec mode Playwright config: --playwright-config/);
   assert.match(r.stdout, /run timeout: --run-timeout/);
+  assert.match(r.stdout, /state replay: recorded actions before the failing locator/);
   assert.match(r.stdout, new RegExp(`Playwright: ${playwrightVersion.replace(/\./g, '\\.')}`));
   assert.match(r.stdout, /frameworks: playwright-js, cypress-js, selenium-js\n$/);
 });

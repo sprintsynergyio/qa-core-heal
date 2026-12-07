@@ -611,6 +611,7 @@ export async function runFindingsFlow(o: FindingsFlowOptions): Promise<FindingsF
       return plainEntry(f, 'not-locator', 'The test failed on a locator, but heal could not read the failing selector from the message.');
     }
     const url = !o.noTrace ? activeAdapter().pageSource({ tracePath: test.tracePath, capturePath: test.capturePath }) : null;
+    const statePlan = !o.noTrace && test.tracePath ? activeAdapter().statePlan?.(test.tracePath) ?? undefined : undefined;
     const next = res.startLines.find((l) => l > test.line);
     const target: HealTarget = {
       selector: failure.selector,
@@ -620,6 +621,7 @@ export async function runFindingsFlow(o: FindingsFlowOptions): Promise<FindingsF
       strict: failure.strict,
       chained: failure.chained,
       testSpan: test.line > 0 ? { file: specAbs, startLine: test.line, endLine: next ?? MAX_SPAN_END } : undefined,
+      statePlan,
     };
 
     let healed: HealResult;
