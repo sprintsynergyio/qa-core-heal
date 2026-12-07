@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.8.0 (2026-12-07)
+
+State replay for elements that appear only after a recorded action, and a GitHub Action that opens a pull request for verified repairs. Contract version 1 is unchanged. The healing rules are the same: one matching element, or no change.
+
+- **Added:** In run-first mode, when a locator is absent on a fresh load of the failure page, heal replays the actions the Playwright trace recorded on that page before the failing locator. Clicks, fills, checks, key presses, and the other literal actions in the trace are replayed in order. The kind guard, the ambiguity refusal, same-element confirmation, and the verify re-run are unchanged. `--scan` does not replay, because it has no trace.
+- **Added:** A replay is refused, and nothing is read from a partial page, when the trace contains an action heal will not repeat (`page.evaluate`, a file chooser, a drag, an action inside a frame, an unknown call), when a replayed action does not complete, when replaying leaves the failure page, or when more than 40 actions precede the failure. Two matches after a successful replay are refused. A strict-mode failure whose extra matches appear only after the recorded clicks is reproduced, and the refusal names those elements.
+- **Added:** `.github/actions/heal` and `examples/workflows/heal-nightly.yml`. The action runs the test command and, when that command fails, runs `qa-core-heal --yes`. It opens a pull request only when a repair was applied and the verify re-run passed. A passing suite, a refusal, or an empty diff opens no pull request. `fail-on-unhealed: true` makes that case exit 1. The CLI still does not commit.
+- **Changed:** `capabilities` reports `features.stateReplay: true`. The plain-text capabilities output has a state replay line.
+- **Changed:** `repository`, `homepage`, and `bugs` in `package.json` point at `github.com/sprintsynergyio/qa-core-heal`. The published 0.7.2 package still points at `sprintsynergyhq`. The maintainer link is `https://linkedin.com/in/sardar-usman`. The company X handle stays `@sprintsynergyhq`.
+- **Changed:** CI runs on `ubuntu-24.04`. Playwright 1.60 cannot install Chromium on the `ubuntu-latest` image that moved to Ubuntu 26.04.
+- **Docs:** The README numbers match this repo's eval run on Playwright 1.60: 16 suites, 171 locators, 107 deliberately broken, 73 of 73 heals correct, 34 of 34 refusals correct, 10 of 10 intact locators kept, and 0 wrong heals. The run-mode suite is 35 scenarios, including a toast typo that heals after the recorded click, two toasts that are refused as ambiguous, and a toast opened by `page.evaluate` that is refused.
+- **Docs:** The `capabilities --json` example shows version 0.8.0.
+- **Docs:** `docs/demo.gif` is still the earlier recording. A new GIF from a real current run was not produced in this release.
+- **Tests:** New tests cover the replay plan, a heal after a recorded click, an ambiguous replay, a step that does not complete, a blocked `page.evaluate`, a real Playwright trace, and the strict-mode case above. The action tests cover a verified pull request, no pull request when nothing is healable, a passing suite, a dirty worktree, heal output that is not JSON, a failed `gh pr create`, a missing token, and `fail-on-unhealed`.
+- **Tests:** The version checks now expect 0.8.0.
+
 ## 0.7.2 (2026-11-03)
 
 A Windows fix and test release. The healing engine, the exit codes, and contract version 1 are unchanged. There is one new flag, `--ascii`. On macOS and Linux the only output changes are the new `patch:` line and the console paths described below.

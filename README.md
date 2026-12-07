@@ -76,6 +76,7 @@ Ambiguous matches, kind mismatches, deleted `.first()`/`.nth()` and non-locator 
 <p align="center">
   <img src="docs/demo.gif" alt="qa-core-heal in a terminal: the example project's tests fail, then heal proposes fixes in dry-run mode" width="100%" />
   <br/><sub>Recorded on an earlier version with the example project in this repo. Today's output wording differs a little; run <code>npm run demo</code> for the current output.</sub>
+  <br/><sub>TODO: replace this GIF with a recording of a current heal, including a state-dependent repair, taken from a real run.</sub>
 </p>
 
 ---
@@ -305,7 +306,7 @@ And when `--auth-setup` ran but the redirect still happens: `auth setup ran but 
 
 ## Frameworks
 
-Version 0.7 runs Playwright, Cypress, and Selenium tests written in JavaScript or TypeScript. Selenium uses Mocha. The adapter ids are `playwright-js`, `cypress-js`, and `selenium-js`.
+Version 0.8 runs Playwright, Cypress, and Selenium tests written in JavaScript or TypeScript. Selenium uses Mocha. The adapter ids are `playwright-js`, `cypress-js`, and `selenium-js`.
 
 Detection looks at files only. It does not run a framework, a package manager, or Python. The order is:
 
@@ -389,7 +390,7 @@ It prints one JSON object. `contracts.findings` and `contracts.results` are arra
 {
   "schema": "qa-core.heal-capabilities",
   "schemaVersion": 1,
-  "tool": { "name": "qa-core-heal", "version": "0.7.2" },
+  "tool": { "name": "qa-core-heal", "version": "0.8.0" },
   "contracts": { "findings": [1], "results": [1] },
   "playwrightVersion": "1.60.0",
   "features": { "findings": true, "targetedRun": true, "ruleSuggestions": false, "ai": false, "playwrightConfig": true, "runTimeout": true, "frameworks": ["playwright-js", "cypress-js", "selenium-js"], "stateReplay": true },
