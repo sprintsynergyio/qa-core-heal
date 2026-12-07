@@ -1,0 +1,35 @@
+name: Nightly heal
+
+# Example only. Copy this into .github/workflows after you tag a release.
+# It does not run from this path.
+
+on:
+  schedule:
+    - cron: '0 6 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  heal:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install the project
+        run: npm ci
+
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+
+      - uses: sprintsynergyio/qa-core-heal/.github/actions/heal@v0.8.0
+        with:
+          test-command: npx playwright test
+          specs: tests
+          token: ${{ github.token }}
