@@ -67,7 +67,7 @@ Ambiguous matches, kind mismatches, deleted `.first()`/`.nth()` and non-locator 
 
 ### Fits your pipeline
 
-`--yes`, `--dry-run`, a byte-stable `--json` contract, exit codes for CI, an audit log, and a findings/results contract with qa-core-flaky. It never commits.
+`--yes`, `--dry-run`, a byte-stable `--json` contract, exit codes for CI, an audit log, and a findings/results contract with qa-core-flaky. The CLI never commits. A GitHub Action can open a pull request for repairs a re-run verified.
 
 </td>
 </tr>
@@ -433,6 +433,12 @@ Zero config is the default. An optional `qa-core.config.json` in your repo root 
 | `QA_CORE_HEAL_ASCII=1` / `=0` | forces plain ASCII report symbols, or keeps the symbols (see `--ascii`) |
 | `--settle-ms`, `--run-timeout`, `--auth-setup-timeout` | timing limits, listed in [Modes and Flags](#modes-and-flags) |
 
+## Nightly pull request
+
+`.github/actions/heal` runs your test command. When that command fails, it runs `qa-core-heal --yes` on the specs you name. A pull request is opened only when at least one repair was applied and the verify re-run passed, and the diff is the committed change. A passing suite, a refusal, or a repair the re-run reverted opens nothing. The action does not commit a worktree that already had tracked changes.
+
+`examples/workflows/heal-nightly.yml` is a schedule you can copy. It does not run from that path. Point the action at `sprintsynergyio/qa-core-heal/.github/actions/heal@v0.8.0` after that tag exists. The project must already depend on qa-core-heal, and the job needs `contents: write` and `pull-requests: write`. Set `fail-on-unhealed: true` when a night with nothing healable should fail the check. The default leaves that check green and opens no pull request.
+
 ## Limitations
 
 Honesty about scope, so you are never surprised:
@@ -443,7 +449,7 @@ Honesty about scope, so you are never surprised:
 4. It cannot see silent positional drift: if a list reorders, `li:nth-child(2)` still resolves, to a different row, and is reported intact. Heal fixes broken locators; it does not audit passing ones.
 5. Hash-suffixed generated ids (`#manage-apps-3fc9a1`) heal only when the element offers a second identity. Typo'd identifiers are different: the identity is one edit away, and the fuzzy stage heals them under the kind guard and confirmation; two near-identical candidates refuse as ambiguous.
 6. Node 22.6+ is required to read TypeScript playwright configs (native type stripping). Older Node works with `.js` configs or explicit `--base-url` / `--route` flags, and the CLI says exactly that when it matters.
-7. It never commits. Applying approved diffs to your working tree is the maximum action. You review, you commit.
+7. The CLI never commits. Applying approved diffs to your working tree is its maximum action. You review, you commit. The optional GitHub Action in [Nightly pull request](#nightly-pull-request) is the one path that opens a pull request, and only for repairs a re-run verified.
 
 ## The Numbers
 

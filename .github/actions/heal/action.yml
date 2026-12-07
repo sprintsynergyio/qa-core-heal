@@ -1,0 +1,43 @@
+name: Heal failing tests
+description: >-
+  Run the test command, and when it fails run qa-core-heal. Open a pull
+  request only when a repair was verified by re-running the failing tests.
+  Open nothing when nothing is healable.
+
+inputs:
+  test-command:
+    description: Command that runs the tests. A zero exit skips heal.
+    required: false
+    default: npx playwright test
+  specs:
+    description: Spec file or directory passed to qa-core-heal after the tests fail.
+    required: false
+    default: tests
+  token:
+    description: Token used by gh to open the pull request. The checkout must be allowed to push.
+    required: false
+    default: ${{ github.token }}
+  fail-on-unhealed:
+    description: When true, exit 1 if the tests failed and heal verified nothing.
+    required: false
+    default: 'false'
+  branch-prefix:
+    description: Prefix for the branch that holds the verified repairs.
+    required: false
+    default: heal/
+
+runs:
+  using: composite
+  steps:
+    - name: Heal and open a pull request
+      shell: bash
+      env:
+        INPUT_TEST_COMMAND: ${{ inputs.test-command }}
+        INPUT_SPECS: ${{ inputs.specs }}
+        INPUT_TOKEN: ${{ inputs.token }}
+        INPUT_FAIL_ON_UNHEALED: ${{ inputs.fail-on-unhealed }}
+        INPUT_BRANCH_PREFIX: ${{ inputs.branch-prefix }}
+        GITHUB_TOKEN: ${{ inputs.token }}
+        GITHUB_RUN_ID: ${{ github.run_id }}
+        GITHUB_RUN_ATTEMPT: ${{ github.run_attempt }}
+      run: node "${{ github.action_path }}/run.mjs"
